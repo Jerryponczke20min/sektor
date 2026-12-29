@@ -223,7 +223,28 @@ public class Main extends JavaPlugin implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPortal(PlayerPortalEvent e) {
         Player p = e.getPlayer();
-        if (!e.getFrom().getWorld().equals(swiat("glowny"))) return; // powroty działają normalnie
+        // portal powrotny w endzie
+        if (e.getFrom().getWorld().equals(swiat("end"))
+                && e.getCause() == PlayerTeleportEvent.TeleportCause.END_PORTAL) {
+            Location powrot = getConfig().getLocation("cel.powrot");
+            if (powrot == null || powrot.getWorld() == null) return;
+            e.setCancelled(true);
+            getServer().getScheduler().runTask(this, () -> p.teleport(powrot));
+            return;
+        }
+        // portal na spawnie netheru (do 20 kratek od celu z /portal nether)
+        if (e.getFrom().getWorld().equals(swiat("nether"))
+                && e.getCause() == PlayerTeleportEvent.TeleportCause.NETHER_PORTAL) {
+            Location spawnNether = getConfig().getLocation("cel.nether");
+            Location powrot = getConfig().getLocation("cel.powrotnether");
+            if (spawnNether == null || powrot == null || powrot.getWorld() == null) return;
+            if (!e.getFrom().getWorld().equals(spawnNether.getWorld())
+                    || e.getFrom().distance(spawnNether) > 20) return; // inne portale normalnie
+            e.setCancelled(true);
+            getServer().getScheduler().runTask(this, () -> p.teleport(powrot));
+            return;
+        }
+        if (!e.getFrom().getWorld().equals(swiat("glowny"))) return;
 
         String typ;
         if (e.getCause() == PlayerTeleportEvent.TeleportCause.END_PORTAL) typ = "end";
@@ -246,6 +267,14 @@ public class Main extends JavaPlugin implements Listener {
         }
         e.setCancelled(true);
         getServer().getScheduler().runTask(this, () -> p.teleport(cel));
+    }
+
+    // pierwsze wyjście z endu (napisy końcowe) idzie przez respawn, nie przez portal
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onRespawn(PlayerRespawnEvent e) {
+        if (e.getRespawnReason() != PlayerRespawnEvent.RespawnReason.END_PORTAL) return;
+        Location powrot = getConfig().getLocation("cel.powrot");
+        if (powrot != null && powrot.getWorld() != null) e.setRespawnLocation(powrot);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -297,10 +326,10 @@ public class Main extends JavaPlugin implements Listener {
         }
         if (!(s instanceof Player p)) return true;
         if (c.getName().equals("portal")) {
-            if (args.length != 1 || !(args[0].equals("end") || args[0].equals("nether"))) return false;
+            if (args.length != 1 || !List.of("end", "nether", "powrot", "powrotnether").contains(args[0])) return false;
             getConfig().set("cel." + args[0], p.getLocation());
             saveConfig();
-            p.sendMessage("§aPortal " + args[0] + " na spawnie będzie tepał tutaj.");
+            p.sendMessage("§aUstawiono cel portalu: " + args[0]);
             return true;
         }
         if ((args.length == 2 || args.length == 3) && args[0].equals("spawn")) {
